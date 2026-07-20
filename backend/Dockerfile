@@ -30,6 +30,7 @@ RUN sed -ri -e 's!/var/www/!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/apache2.conf
 
 # Set working directory
 WORKDIR /var/www/html
+EXPOSE 80
 
 # Copy existing application directory contents
 COPY . /var/www/html
