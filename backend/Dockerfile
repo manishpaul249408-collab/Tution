@@ -20,6 +20,9 @@ RUN docker-php-ext-install pdo_mysql mbstring exif pcntl bcmath gd zip
 # Get latest Composer
 COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
 
+# Disable conflicting MPM modules, keep only mpm_prefork
+RUN a2dismod mpm_event mpm_worker && a2enmod mpm_prefork
+
 # Enable Apache mod_rewrite
 RUN a2enmod rewrite
 
@@ -47,3 +50,4 @@ RUN chmod +x /usr/local/bin/docker-entrypoint.sh
 
 # Use custom entrypoint to run migrations and start apache
 ENTRYPOINT ["docker-entrypoint.sh"]
+
