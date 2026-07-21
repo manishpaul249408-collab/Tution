@@ -23,14 +23,25 @@ COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
 # Enable Apache mod_rewrite
 RUN a2enmod rewrite
 
-# Update apache document root
+# Fix the MPM conflict: keep only prefork (required for mod_php)
+RUN a2dismod mpm_event mpm_worker 2>/dev/null; a2enmod mpm_prefork
+
+# Update Apache document root to Laravel's public/ directory
 ENV APACHE_DOCUMENT_ROOT /var/www/html/public
 RUN sed -ri -e 's!/var/www/html!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/sites-available/*.conf
 RUN sed -ri -e 's!/var/www/!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/apache2.conf /etc/apache2/conf-available/*.conf
 
+# ── Railway injects PORT (usually 8080). Make Apache listen on it. ──
+# Replace the default "Listen 80" with "Listen ${PORT:-8080}"
+RUN sed -i 's/Listen 80$/Listen ${PORT:-8080}/' /etc/apache2/ports.conf
+# Also update the VirtualHost directive
+RUN sed -i 's/<VirtualHost \*:80>/<VirtualHost *:${PORT:-8080}>/' /etc/apache2/sites-available/000-default.conf
+
+# Allow .htaccess overrides (needed for Laravel routing)
+RUN sed -i '/<Directory \/var\/www\/>/,/<\/Directory>/ s/AllowOverride None/AllowOverride All/' /etc/apache2/apache2.conf
+
 # Set working directory
 WORKDIR /var/www/html
-EXPOSE 80
 
 # Copy existing application directory contents
 COPY . /var/www/html
@@ -38,8 +49,10 @@ COPY . /var/www/html
 # Install composer dependencies
 RUN composer install --no-dev --optimize-autoloader --no-interaction
 
-# Set permissions for storage and bootstrap/cache
-RUN chown -R www-data:www-data /var/www/html/storage /var/www/html/bootstrap/cache
+# Create storage directories if missing and set permissions
+RUN mkdir -p storage/framework/{sessions,views,cache} storage/logs bootstrap/cache \
+    && chown -R www-data:www-data /var/www/html/storage /var/www/html/bootstrap/cache \
+    && chmod -R 775 /var/www/html/storage /var/www/html/bootstrap/cache
 
 # Copy custom entrypoint
 COPY docker-entrypoint.sh /usr/local/bin/
